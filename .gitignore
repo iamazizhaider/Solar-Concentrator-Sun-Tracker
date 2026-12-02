@@ -1,0 +1,15 @@
+# Keil uVision build output and user settings
+*.axf
+*.hex
+*.htm
+*.lnp
+*.map
+*.plg
+*.uvgui*
+*.uvopt
+*.dep
+*.crf
+*.d
+*.o
+*.lst
+*.bak
