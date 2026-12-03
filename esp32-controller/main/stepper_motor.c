@@ -264,8 +264,9 @@ void stepper_init(void){
     pwm_init();
 }
 
+// Motor microsteps needed to turn the mirror by the given angle, to the nearest step
 unsigned long int steps_required(double degrees_to_move) {
-	return ((ceil(degrees_to_move / STEP_ANGLE_MICROSTEP))*GEAR_RATIO);
+	return (unsigned long int)lround(degrees_to_move * GEAR_RATIO / STEP_ANGLE_MICROSTEP);
 }
 
 void Homing_X_Axis(void){

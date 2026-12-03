@@ -1,5 +1,7 @@
-"""Compiles the motor move and homing blocks from esp32-controller/main/http_server.c on the host, with
-mock motors, and checks that the mirror ends every update at the angles from get_concentrator_position.
+"""Compiles the motor move and homing blocks from esp32-controller/main/http_server.c and steps_required
+from stepper_motor.c on the host, with mock motors that turn in whole microsteps. Checks that the mirror
+ends every update within half a motor microstep of the angles from get_concentrator_position, so rounding
+errors do not build up.
 
 Motor polarity follows the firmware: homing turns both axes CW towards the origin angles, so CW lowers
 azimuth and raises zenith, and CCW does the opposite.
@@ -19,7 +21,13 @@ def define(text, name):
 defs = ''.join(define(h, k) for k in ('PI', 'CON_X', 'CON_Y', 'CON_Z', 'REC_X', 'REC_Y', 'REC_Z'))
 defs += ''.join(define(read("dependencies.h"), k) for k in
                 ('x_axis_origin', 'y_axis_origin', 'SUN_TRACKING_MODE', 'NIGHT_STOW_MODE'))
-defs += ''.join(define(read("stepper_motor.h"), k) for k in ('CW_DIR', 'CCW_DIR'))
+motor_h = read("stepper_motor.h")
+defs += ''.join(define(motor_h, k) for k in ('CW_DIR', 'CCW_DIR'))
+defs += ''.join(re.search(r'^#define\s+%s\s+.*$' % k, motor_h, re.M).group(0).split('//')[0] + '\n' for k in
+                ('STEP_ANGLE', 'STEP_ANGLE_MICROSTEP', 'SMALL_GEAR_TEETH', 'LARGE_GEAR_TEETH', 'GEAR_RATIO'))
+motor = read("stepper_motor.c")
+start = motor.index('unsigned long int steps_required')
+steps_fn = motor[start:motor.index('void Homing_X_Axis')]
 protos = '\n'.join(l for l in h.splitlines() if l.startswith(('double ', 'int ', 'uint16_t ')))
 body = spa[spa.index('double deg_to_rad'):spa.index('char* get_time_string')]
 
@@ -33,8 +41,14 @@ static double curr_zenith, curr_azimuth, zenith_to_move, azimuth_to_move, con_ze
 static double pos_zen, pos_az;                       /* where the mock mirror really is */
 static int current_mode, isStopped, homing_req, moves;
 static int x_axis_steps, x_axis_running, y_axis_steps, y_axis_running;
-static void move_stepper_x(double d, int dir){ if (d < 0) exit(2); pos_az  += dir == CCW_DIR ? d : -d; moves++; }
-static void move_stepper_y(double d, int dir){ if (d < 0) exit(2); pos_zen += dir == CCW_DIR ? -d : d; moves++; }
+/* mirror angle turned by one motor microstep */
+#define QUANTUM (STEP_ANGLE_MICROSTEP / GEAR_RATIO)
+#define TOLERANCE (QUANTUM / 2 + 1e-6)
+''' + steps_fn + r'''
+/* the firmware's pulse counter always lets at least one pulse through once a move starts */
+static double turned_by(double d){ if (d < 0) exit(2); unsigned long int n = steps_required(d); return (n ? n : 1) * QUANTUM; }
+static void move_stepper_x(double d, int dir){ pos_az  += dir == CCW_DIR ? turned_by(d) : -turned_by(d); moves++; }
+static void move_stepper_y(double d, int dir){ pos_zen += dir == CCW_DIR ? -turned_by(d) : turned_by(d); moves++; }
 static void Homing(void){ pos_zen = y_axis_origin; pos_az = x_axis_origin; }
 #define vTaskDelay(x)
 static void update(void){
@@ -57,8 +71,8 @@ int main(void){
     if (x.con_pos.elevation_angle == 0 && x.con_pos.azimuthal_angle == 0) continue;   /* night */
     con_zenith = x.con_pos.zenith_angle; con_azimuthal = x.con_pos.azimuthal_angle;
     current_mode = SUN_TRACKING_MODE; isStopped = 0; update(); checked++;
-    if (fabs(pos_zen - con_zenith) > 1e-6 || fabs(pos_az - con_azimuthal) > 1e-6) fail("mirror not at target", day, t);
-    if (pos_zen > y_axis_origin + 1e-6 || pos_az < x_axis_origin - 1e-6) fail("past home position", day, t);
+    if (fabs(pos_zen - con_zenith) > TOLERANCE || fabs(pos_az - con_azimuthal) > TOLERANCE) fail("mirror not at target", day, t);
+    if (pos_zen > y_axis_origin + TOLERANCE || pos_az < x_axis_origin - TOLERANCE) fail("past home position", day, t);
    }
   }
  }
@@ -69,8 +83,8 @@ int main(void){
  if (moves) fail("moved when it should not", 0, 0);
  /* the Home button returns the mirror to the origin; the next update must still land on target */
  isStopped = 0; update(); homing_req = 1; press_home(); update();
- if (fabs(pos_zen - con_zenith) > 1e-6 || fabs(pos_az - con_azimuthal) > 1e-6) fail("wrong position after Home button", 0, 0);
- printf("R PASS: mirror on target after %d tracking updates, at night, when stopped and after homing\n", checked);
+ if (fabs(pos_zen - con_zenith) > TOLERANCE || fabs(pos_az - con_azimuthal) > TOLERANCE) fail("wrong position after Home button", 0, 0);
+ printf("R PASS: mirror within %.4f deg of target after %d tracking updates, at night, when stopped and after homing\n", QUANTUM / 2, checked);
  return 0; }
 '''
 open(S + '/t.c', 'w').write('#include <stdio.h>\n#include <stdlib.h>\n#include <stdbool.h>\n#include <stdint.h>\n#include <math.h>\n' + defs

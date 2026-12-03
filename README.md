@@ -43,11 +43,10 @@ This cleaned copy has not been rebuilt or run on hardware since the project ende
 
 `python3 tests/mirror_angle_check.py` checks that sunlight reflected off a mirror at the computed angles points at the receiver, for daytime samples across the year.
 
-`python3 tests/tracking_check.py` runs the motor move and homing code against mock motors and checks that the mirror ends each update at the computed angles, including over consecutive days.
+`python3 tests/tracking_check.py` runs the motor move and homing code against mock motors and checks that the mirror ends each update within half a motor microstep (about 0.01 degrees) of the computed angles, including over consecutive days.
 
 ## Known issues
 
-- Each move is rounded up to a whole microstep angle, but the firmware records the exact target, so small errors can build up until the next homing.
 - If Stop interrupts a move, the firmware still records the target as reached. Press Home before resuming.
 - The earlier TM4C123 controller still turns its motors in one direction only.
 - The timezone is fixed at UTC+5.

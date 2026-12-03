@@ -420,20 +420,27 @@ esp_err_t send_data_handler(httpd_req_t *req) {
         zenith_to_move = con_zenith - curr_zenith;
         azimuth_to_move = con_azimuthal - curr_azimuth;
 
+        // Whole motor steps for each axis. The recorded angle advances only by what those steps turn,
+        // so the rounding remainder is carried into the next update instead of building up
+        unsigned long int zenith_steps = steps_required(fabs(zenith_to_move));
+        unsigned long int azimuth_steps = steps_required(fabs(azimuth_to_move));
+
         // Move the required zenith angle. CW turns back towards the origin (larger zenith)
-        if (zenith_to_move != 0){
+        if (zenith_steps > 0){
             int direction = (zenith_to_move < 0) ? CCW_DIR : CW_DIR;
-            printf("Moving y-axis by %.2lf in %s Direction\n", fabs(zenith_to_move), direction == CCW_DIR ? "CCW" : "CW");
+            double turned = zenith_steps * STEP_ANGLE_MICROSTEP / GEAR_RATIO;
+            printf("Moving y-axis by %.2lf in %s Direction\n", turned, direction == CCW_DIR ? "CCW" : "CW");
             move_stepper_y(fabs(zenith_to_move), direction);
-            curr_zenith = con_zenith;
+            curr_zenith += (direction == CCW_DIR) ? -turned : turned;
         }
 
         // Move the required azimuthal angle. CW turns back towards the origin (smaller azimuth)
-        if (azimuth_to_move != 0){
+        if (azimuth_steps > 0){
             int direction = (azimuth_to_move > 0) ? CCW_DIR : CW_DIR;
-            printf("Moving x-axis by %.2lf in %s Direction\n", fabs(azimuth_to_move), direction == CCW_DIR ? "CCW" : "CW");
+            double turned = azimuth_steps * STEP_ANGLE_MICROSTEP / GEAR_RATIO;
+            printf("Moving x-axis by %.2lf in %s Direction\n", turned, direction == CCW_DIR ? "CCW" : "CW");
             move_stepper_x(fabs(azimuth_to_move), direction);
-            curr_azimuth = con_azimuthal;
+            curr_azimuth += (direction == CCW_DIR) ? turned : -turned;
         }
     } 
 
