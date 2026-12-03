@@ -2,45 +2,54 @@
 
 Final year project, BSc Electrical Engineering, UET Lahore (April 2023 to January 2024).
 
-A solar concentrator works best when it faces the Sun. This system turns it on two axes with stepper motors, using the time from a real-time clock to decide where to point. It has an LCD that shows the controller status and a homing mechanism that returns both axes to their reference positions.
+A heliostat is a mirror that follows the Sun and keeps reflecting its light onto a fixed receiver. This one turns on two axes with stepper motors. It was built as part of a group project on electrically controlled smart coalification: using concentrated sunlight in charcoal production.
 
-Development started on the TI TM4C123GH6PM (Tiva C) and later moved to an ESP32 for Wi-Fi, with an asynchronous web server for remote control.
+![System block diagram](docs/block-diagram.png)
 
 ## What is in this repository
 
-The TM4C123 module drivers written while bringing up each part, as separate Keil uVision projects.
-
-| Folder | What it does |
+| Folder | What it is |
 |---|---|
-| `i2c-lcd/` | 16x2 LCD on I2C1 through an I2C backpack (address 0x27), driven in 4-bit mode at 100 kHz |
-| `keypad/` | Up, Down, Enter and Menu buttons on falling-edge GPIO interrupts with internal pull-ups, with presses shown on the LCD |
-| `stepper-motor/` | Step pulses for a NEMA17 motor through an A4988 driver |
-| `gps-neo6m/` | Reads NMEA sentences from a NEO-6M on UART4 at 9600 baud, checks for a fix, converts position to decimal degrees and time to UTC+5 |
-| `rtc-ds1307/` | DS1307 real-time clock on I2C1 with BCD conversion, read every second from the SysTick interrupt and printed over UART0 |
+| `esp32-controller/` | Final controller (ESP-IDF): sun position, mirror angles, stepper control with limit-switch homing, DS1307 clock, SHT30 driver, and a web interface served from SPIFFS |
+| `tm4c123-controller/` | Earlier integrated controller on the TM4C123 |
+| `i2c-lcd/`, `keypad/`, `stepper-motor/`, `gps-neo6m/`, `rtc-ds1307/` | TM4C123 bring-up programs, one module each |
+| `tests/` | Host test for the sun position maths |
+| `docs/` | Block diagram, and the control flow as planned in the synopsis |
 
-**Not included yet:** the integrated application, the sun-tracking algorithm, and the ESP32 firmware and web server.
+## How the ESP32 controller works
 
-## Wiring
+1. On start it homes both axes against limit switches, then joins Wi-Fi and starts a web server.
+2. The web page supplies location, date and time.
+3. The firmware computes sunrise, solar noon, sunset and the Sun's elevation and azimuth, then the mirror angles needed to reflect light onto the receiver.
+4. Between sunrise and sunset it moves the A4988-driven stepper motors (1/16 microstepping, 90:15 gearing). The page requests an update every 10 minutes.
+5. The page also has stop and homing controls.
 
-| Module | Signals | TM4C123 pins |
-|---|---|---|
-| LCD 16x2 (I2C) | SCL, SDA | PA6, PA7 |
-| DS1307 RTC (I2C) | SCL, SDA | PA6, PA7 |
-| Keypad | Up, Down, Enter, Menu | PF1, PE2, PF2, PF3 |
-| A4988, horizontal axis | DIR, STEP (planned) | PD0, PD1 |
-| A4988, vertical axis | DIR, STEP (planned) | PD2, PD3 |
-| LDR module | Analog out (planned) | PE1 |
-| NEO-6M GPS | TX, RX | PC4, PC5 |
+## Build (ESP32)
 
-The stand-alone stepper test uses PD0 for STEP and PD1 for DIR.
+1. Set `SSID` and `PSWD` in `esp32-controller/main/http_server.h`.
+2. Put your own [ipinfo.io](https://ipinfo.io) token in `files/index.html` and `files/page1.html`.
+3. In an ESP-IDF shell: `cd esp32-controller && idf.py build flash monitor`.
 
-## Build
+This cleaned copy has not been rebuilt or run on hardware since the project ended.
 
-Open the `.uvproj` file in a folder with Keil uVision, build, and flash the LaunchPad.
+## Test
 
-## References
+`python3 tests/sun_position_check.py` compares the sun position code with NOAA solar formulas at 12 sample times for 31.5 N, 74.3 E. Elevation and azimuth agree within 1 degree, solar noon and sunset within 3 minutes.
 
-Datasheets for the TM4C123GH6PM, PCF8574, DS1307, A4988 and the NMEA reference manual are available from their manufacturers.
+## Known issues
+
+- Sunrise time can be off by about 15 minutes: the equation-of-time term has the wrong sign in `calc_sunrise`.
+- The mirror azimuth is computed wrongly in `get_concentrator_position`: `cos()` receives an angle in degrees, and the extra scale factor keeps the result close to 90 degrees.
+- In sun tracking mode each axis is only commanded in one direction.
+- The timezone is fixed at UTC+5.
+
+## Wiring (ESP32)
+
+| Signal | GPIO |
+|---|---|
+| Stepper enable | 27 |
+| X axis: direction, step, step feedback, limit switch | 18, 23, 34, 25 |
+| Y axis: direction, step, step feedback, limit switch | 14, 19, 33, 26 |
 
 ## Author
 
