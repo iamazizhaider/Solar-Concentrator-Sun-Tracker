@@ -4,7 +4,12 @@ Final year project, BSc Electrical Engineering, UET Lahore (April 2023 to Januar
 
 A heliostat is a mirror that follows the Sun and keeps reflecting its light onto a fixed receiver. This one turns on two axes with stepper motors. It was built as part of a group project on electrically controlled smart coalification: using concentrated sunlight in charcoal production.
 
-![System block diagram](docs/block-diagram.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/block-diagram-dark.svg">
+  <img alt="Planned charcoal production process: the heliostat dries the wood, which is then burned in a rotary kiln, with temperature and brittleness checks feeding back" src="docs/block-diagram-light.svg">
+</picture>
+
+*The overall process as planned. The code in this repository covers the heliostat control.*
 
 ## What is in this repository
 
