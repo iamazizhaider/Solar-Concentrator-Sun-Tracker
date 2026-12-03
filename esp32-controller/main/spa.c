@@ -66,7 +66,7 @@ double calc_sunrise(double longitude, double DeclinationAngle, double latitude, 
     HourAngle = (cos(deg_to_rad(90.833)) / (cos(latitude) * cos(DeclinationAngle))) - (tan(latitude) * tan(DeclinationAngle));
     HourAngle = rad_to_deg( acos(HourAngle) );
 
-    sunrise = (4 * (longitude + HourAngle)) - EoT;
+    sunrise = (4 * (longitude + HourAngle)) + EoT;
 		sunrise = 720 - sunrise;   
     sunrise += (5*60); // Adjust for timezone
     
@@ -263,7 +263,11 @@ void get_concentrator_position(Data *data){
         
         double eH = asin(Nz) * (180/PI);
         double zH = 90 - eH;
-        double AH = acos(Ny / (cos(eH) * (180/PI))) * (180/PI);
+        // Compass azimuth of the normal, same convention as the sun vector above (x west, y south)
+        double AH = atan2(-Nx, -Ny) * (180/PI);
+        if (AH < 0) {
+            AH += 360;
+        }
         
         data->con_pos.zenith_angle = zH;
         data->con_pos.elevation_angle = eH;

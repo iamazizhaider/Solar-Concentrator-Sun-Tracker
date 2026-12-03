@@ -6,6 +6,7 @@ Run: python3 tests/sun_position_check.py   (needs a C compiler available as cc)
 import math, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAIN = os.path.join(HERE, "..", "esp32-controller", "main")
+TM4C = os.path.join(HERE, "..", "tm4c123-controller")
 S = tempfile.mkdtemp()
 src = open(os.path.join(MAIN, "spa.c"), errors="replace").read()
 body = src[src.index('double deg_to_rad'):src.index('double* Solar_pos_calc')]
@@ -20,10 +21,18 @@ int main(void){ double lat=31.5, lon=74.3; int m,d,H;
 '''
 open(S + '/t.c', 'w').write('#include <stdio.h>\n#include <stdint.h>\n#include <math.h>\n' + defs + '\n' + body + main)
 subprocess.run(['cc', '-O1', '-w', S + '/t.c', '-o', S + '/t', '-lm'], check=True)
+# the TM4C123 controller has its own copy of calc_sunrise: build it too
+old = open(os.path.join(TM4C, "spa.c"), errors="replace").read()
+old = old[old.index('double calc_sunrise'):old.index('double calc_sunset')]
+alt = body[:body.index('double calc_sunrise')] + old + body[body.index('double calc_sunset'):]
+open(S + '/u.c', 'w').write('#include <stdio.h>\n#include <stdint.h>\n#include <math.h>\n' + defs + '\n' + alt + main)
+subprocess.run(['cc', '-O1', '-w', S + '/u.c', '-o', S + '/u', '-lm'], check=True)
 cases = [(m, 21, H) for m in (3, 6, 9, 12) for H in (9, 12, 15)]
 out = subprocess.run([S + '/t'], input=''.join('%d %d %d\n' % c for c in cases), capture_output=True, text=True).stdout.split('\n')
 r, D = math.radians, math.degrees
 worst = [0] * 5
+alt_out = subprocess.run([S + '/u'], input=''.join('%d %d %d\n' % c for c in cases), capture_output=True, text=True).stdout.split('\n')
+tm4c_rise = 0
 for (m, d, H), line in zip(cases, out):
     el, az, rise, noon, sset = map(float, line.split())
     N = [0,31,59,90,120,151,181,212,243,273,304,334][m-1] + d
@@ -38,7 +47,9 @@ for (m, d, H), line in zip(cases, out):
     ref = [D(E), A % 360, (720-4*(lon+H0)-eq+300)/60, (720-4*lon-eq+300)/60, (720-4*(lon-H0)-eq+300)/60]
     for i, (a, b) in enumerate(zip((el, az, rise, noon, sset), ref)):
         worst[i] = max(worst[i], abs(a-b) * (60 if i > 1 else 1))
+    tm4c_rise = max(tm4c_rise, abs(float(alt_out[cases.index((m, d, H))].split()[2]) - ref[2]) * 60)
 print('worst error: elevation %.2f deg, azimuth %.2f deg, sunrise %.1f min, noon %.1f min, sunset %.1f min' % tuple(worst))
+print('worst TM4C123 sunrise error: %.1f min' % tm4c_rise)
 assert worst[0] < 1.0 and worst[1] < 1.0, "sun angles differ from reference by 1 degree or more"
-assert worst[3] < 3.0 and worst[4] < 3.0, "solar noon or sunset differs by 3 minutes or more"
-print("PASS: elevation, azimuth, solar noon, sunset. Sunrise has a known error (see README).")
+assert max(worst[2:]) < 3.0 and tm4c_rise < 3.0, "sunrise, solar noon or sunset differs by 3 minutes or more"
+print("PASS: elevation, azimuth, sunrise, solar noon, sunset")

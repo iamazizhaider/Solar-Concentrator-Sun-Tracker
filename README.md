@@ -18,7 +18,7 @@ A heliostat is a mirror that follows the Sun and keeps reflecting its light onto
 | `esp32-controller/` | Final controller (ESP-IDF): sun position, mirror angles, stepper control with limit-switch homing, DS1307 clock, SHT30 driver, and a web interface served from SPIFFS |
 | `tm4c123-controller/` | Earlier integrated controller on the TM4C123 |
 | `i2c-lcd/`, `keypad/`, `stepper-motor/`, `gps-neo6m/`, `rtc-ds1307/` | TM4C123 bring-up programs, one module each |
-| `tests/` | Host test for the sun position maths |
+| `tests/` | Host tests for the sun position and mirror angle maths |
 | `docs/` | Block diagram, and the control flow as planned in the synopsis |
 
 ## How the ESP32 controller works
@@ -39,13 +39,17 @@ This cleaned copy has not been rebuilt or run on hardware since the project ende
 
 ## Test
 
-`python3 tests/sun_position_check.py` compares the sun position code with NOAA solar formulas at 12 sample times for 31.5 N, 74.3 E. Elevation and azimuth agree within 1 degree, solar noon and sunset within 3 minutes.
+`python3 tests/sun_position_check.py` compares the sun position code with NOAA solar formulas at 12 sample times for 31.5 N, 74.3 E. Elevation and azimuth agree within 1 degree; sunrise (both controllers), solar noon and sunset within 3 minutes.
+
+`python3 tests/mirror_angle_check.py` checks that sunlight reflected off a mirror at the computed angles points at the receiver, for daytime samples across the year.
+
+`python3 tests/tracking_check.py` runs the motor move and homing code against mock motors and checks that the mirror ends each update at the computed angles, including over consecutive days.
 
 ## Known issues
 
-- Sunrise time can be off by about 15 minutes: the equation-of-time term has the wrong sign in `calc_sunrise`.
-- The mirror azimuth is computed wrongly in `get_concentrator_position`: `cos()` receives an angle in degrees, and the extra scale factor keeps the result close to 90 degrees.
-- In sun tracking mode each axis is only commanded in one direction.
+- Each move is rounded up to a whole microstep angle, but the firmware records the exact target, so small errors can build up until the next homing.
+- If Stop interrupts a move, the firmware still records the target as reached. Press Home before resuming.
+- The earlier TM4C123 controller still turns its motors in one direction only.
 - The timezone is fixed at UTC+5.
 
 ## Wiring (ESP32)

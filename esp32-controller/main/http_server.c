@@ -420,19 +420,21 @@ esp_err_t send_data_handler(httpd_req_t *req) {
         zenith_to_move = con_zenith - curr_zenith;
         azimuth_to_move = con_azimuthal - curr_azimuth;
 
-        // Move the required zenith angle
-        if (zenith_to_move < 0){
-            printf("Moving y-axis to %.2lf in CCW Direction\n",fabs(zenith_to_move));
-            move_stepper_y(fabs(zenith_to_move),CCW_DIR);
+        // Move the required zenith angle. CW turns back towards the origin (larger zenith)
+        if (zenith_to_move != 0){
+            int direction = (zenith_to_move < 0) ? CCW_DIR : CW_DIR;
+            printf("Moving y-axis by %.2lf in %s Direction\n", fabs(zenith_to_move), direction == CCW_DIR ? "CCW" : "CW");
+            move_stepper_y(fabs(zenith_to_move), direction);
             curr_zenith = con_zenith;
         }
 
-        // Move the required azimuthal angle
-        if (azimuth_to_move > 0){
-            printf("Moving x-axis to %lf in CCW Direction\n",azimuth_to_move);
-            move_stepper_x(azimuth_to_move,CCW_DIR);
+        // Move the required azimuthal angle. CW turns back towards the origin (smaller azimuth)
+        if (azimuth_to_move != 0){
+            int direction = (azimuth_to_move > 0) ? CCW_DIR : CW_DIR;
+            printf("Moving x-axis by %.2lf in %s Direction\n", fabs(azimuth_to_move), direction == CCW_DIR ? "CCW" : "CW");
+            move_stepper_x(fabs(azimuth_to_move), direction);
             curr_azimuth = con_azimuthal;
-        } 
+        }
     } 
 
     return ESP_OK;
@@ -527,6 +529,10 @@ esp_err_t homing_btn_handler(httpd_req_t *req) {
         // Home the Stepper Motors
         Homing();
         vTaskDelay(pdMS_TO_TICKS(10));
+
+        // The mirror is back at the origin, so the next move is measured from there
+        curr_zenith = y_axis_origin;
+        curr_azimuth = x_axis_origin;
     } 
 
     return ESP_OK;

@@ -83,7 +83,7 @@ double calc_sunrise(double longitude, double DeclinationAngle, double latitude, 
     HourAngle = (cos(deg_to_rad(90.833)) / (cos(latitude) * cos(DeclinationAngle))) - (tan(latitude) * tan(DeclinationAngle));
     HourAngle = rad_to_deg( acos(HourAngle) );
 
-    sunrise = (4 * (longitude + HourAngle)) - EoT;
+    sunrise = (4 * (longitude + HourAngle)) + EoT;
 		sunrise = 720 - sunrise;   
     sunrise += (5*60); // Adjust for timezone
     
